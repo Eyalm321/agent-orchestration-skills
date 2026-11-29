@@ -56,10 +56,10 @@ For each goal you're given (free text):
    `HP_GOAL_IMPL_MODEL` and `HP_GOAL_ACCOUNTS`. Model: always name it. `<spec model>` is
    **`$HP_GOAL_SPEC_MODEL`** when it's set in your env (the user picked it in the New-goal
    dialog), else `opus[1m]`; another model only when the task or the user names one. **Never
-   pick Fable on your own**, not for a lighter goal either. A current `launch-profile` also adds
-   a `--model` when the args name none (the pane's `HP_GOAL_SPEC_MODEL`, else the dialog's
-   remembered spec tier, else `opus[1m]`) and refuses a Fable model unless the user picked
-   Fable for that tier in the New-goal dialog. Pass the impl-agent model down to the spec agent
+   Fable**: it is not available for goal agents, not for a lighter goal either. A current
+   `launch-profile` also adds a `--model` when the args name none (the pane's
+   `HP_GOAL_SPEC_MODEL`, else the dialog's remembered spec tier, else `opus[1m]`) and refuses
+   any Fable model. Pass the impl-agent model down to the spec agent
    too (env `HP_GOAL_IMPL_MODEL`, `sonnet[1m]` unless the user picked another, or tell it in the
    prompt) so it fans out impl agents on the chosen tier.
    **Only for an app without `launch-profile`:** run `claude --dangerously-skip-permissions` with
