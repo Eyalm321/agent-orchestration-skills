@@ -63,6 +63,11 @@ reply's `latestSeq`.
   its own as `[hyperpanes inbox]` additional context after your tool calls (a `hyperpanes
   inbox-hook`). Treat it like a checkpoint read: act on it, and advance your cursor `N` past the
   seqs it shows. Keep the manual read before you commit as the fallback for older app versions.
+- **Your hyperpanes tools.** A worker loads three: `mcp__hyperpanes__read_messages`,
+  `mcp__hyperpanes__send_message` and `mcp__hyperpanes__send_to_parent`. The runner claims, acks
+  and nacks your task, so you need no queue tools. Reach anything else (a pane's output, task
+  state, the running version) through the Control API below, or the `hyperpanes` CLI
+  (`hyperpanes --help`). Never ToolSearch for a hyperpanes tool you don't see.
 - If `mcp__hyperpanes__read_messages` is directly callable, use it:
   `read_messages {paneId:"<your pane id>", after:N}`. MCP arguments are not shell-expanded, so pass
   the literal values of `$HYPERPANES_PANE_ID` and `$HP_TASK_ID` (`echo` them once), never the
@@ -92,8 +97,9 @@ reply's `latestSeq`.
 ## Running version vs. the release a fix shipped in
 
 Before relying on a hyperpanes fix (or reporting one as live), check the version actually running:
-`whoami` / `control_status` (the `app.version` / `version` field), or `$HYPERPANES_VERSION` in your
-pane as a fallback (it is fixed when the pane spawns, so the API wins after an upgrade). If it is
+the Control API's `GET /health` sent with your bearer token (its `version` field; same `CJ`, `PORT`,
+`TOK` as above), or `$HYPERPANES_VERSION` in your pane as a fallback (it is fixed when the pane
+spawns, so the API wins after an upgrade). If it is
 older than the release the fix shipped in, say "fixed in vX, not installed (running vY)" in your
 summary and don't build on the fixed behavior; merged but not yet released is "merged, not
 released".
