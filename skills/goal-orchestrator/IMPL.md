@@ -65,18 +65,22 @@ reply's `latestSeq`.
   seqs it shows. Keep the manual read before you commit as the fallback for older app versions.
 - **Your hyperpanes tools.** A worker loads three: `mcp__hyperpanes__read_messages`,
   `mcp__hyperpanes__send_message` and `mcp__hyperpanes__send_to_parent`. The runner claims, acks
-  and nacks your task, so you need no queue tools. Reach anything else (task state, the running
-  version) through the Control API below, or the `hyperpanes` CLI
-  (`hyperpanes --help`). Never ToolSearch for a hyperpanes tool you don't see.
+  and nacks your task, so you need no queue tools. Your control-plane reach is your own inbox,
+  messages to your parent and advisor, and the running version (`GET /health`), by design. For
+  anything beyond that, ask your advisor. Never ToolSearch for a hyperpanes tool you don't see.
 - If `mcp__hyperpanes__read_messages` is directly callable, use it:
   `read_messages {paneId:"<your pane id>", after:N}`. MCP arguments are not shell-expanded, so pass
   the literal values of `$HYPERPANES_PANE_ID` and `$HP_TASK_ID` (`echo` them once), never the
   `$NAME` text. If the hyperpanes tools show up only as
   deferred (tool search), **don't call ToolSearch to load them**. Use the Control API instead.
-- Control API, with Bash (works whether or not the MCP tools are loaded):
+- Control API, with Bash (works whether or not the MCP tools are loaded). `$HYPERPANES_CONTROL_FILE`
+  is the file the runner gives you. It holds your own token, which reads your inbox and posts, as
+  you, to your parent and advisor; nothing else. Read it on every call: the runner replaces the
+  token in it if the app restarts. **Never read any other `control.json`**: the app's own holds its
+  full authority, not yours.
 
   ```sh
-  CJ="${HYPERPANES_CONTROL_FILE:-$HOME/.local/state/hyperpanes/control.json}"
+  CJ="$HYPERPANES_CONTROL_FILE"
   PORT=$(jq -r .port "$CJ"); TOK=$(jq -r .token "$CJ")   # never echo $TOK, never set -x
   # read: messages after cursor N
   curl -s -H "Authorization: Bearer $TOK" \
@@ -87,8 +91,6 @@ reply's `latestSeq`.
     "http://127.0.0.1:$PORT/panes/<advisor paneId>/messages"
   ```
 
-  If `control.json` has a specific `bindAddress` (not `0.0.0.0`, `::` or absent), use that host
-  instead of `127.0.0.1`.
 - Where a message from your advisor conflicts with the payload, the message wins. Apply it, and
   name it (its `seq` and one line) in your commit message and your final summary, so the spec agent
   can check that it landed.
