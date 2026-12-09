@@ -65,19 +65,22 @@ reply's `latestSeq`.
   seqs it shows. Keep the manual read before you commit as the fallback for older app versions.
 - **Your hyperpanes tools.** A worker loads three: `mcp__hyperpanes__read_messages`,
   `mcp__hyperpanes__send_message` and `mcp__hyperpanes__send_to_parent`. The runner claims, acks
-  and nacks your task, so you need no queue tools. Reach anything else (task state, the running
-  version) through the Control API below, or the `hyperpanes` CLI
-  (`hyperpanes --help`). Never ToolSearch for a hyperpanes tool you don't see.
+  and nacks your task, so you need no queue tools. Your control-plane reach is your own inbox,
+  messages to your parent and advisor, and the running version (`GET /health`), by design. For
+  anything beyond that, ask your advisor. Never ToolSearch for a hyperpanes tool you don't see.
 - If `mcp__hyperpanes__read_messages` is directly callable, use it:
   `read_messages {paneId:"<your pane id>", after:N}`. MCP arguments are not shell-expanded, so pass
   the literal values of `$HYPERPANES_PANE_ID` and `$HP_TASK_ID` (`echo` them once), never the
   `$NAME` text. If the hyperpanes tools show up only as
   deferred (tool search), **don't call ToolSearch to load them**. Use the Control API instead.
-- Control API, with Bash (works whether or not the MCP tools are loaded):
+- Control API, with Bash (works whether or not the MCP tools are loaded). The runner hands you
+  your own token in `$HYPERPANES_CONTROL_TOKEN` (and `$HYPERPANES_CONTROL_PORT`). It reads your
+  inbox and posts, as you, to your parent and advisor; nothing else. **Never read `control.json`**:
+  its token is the app's full authority, not yours. If `$HYPERPANES_CONTROL_TOKEN` is unset, your
+  app predates per-worker tokens: use the MCP tools above.
 
   ```sh
-  CJ="${HYPERPANES_CONTROL_FILE:-$HOME/.local/state/hyperpanes/control.json}"
-  PORT=$(jq -r .port "$CJ"); TOK=$(jq -r .token "$CJ")   # never echo $TOK, never set -x
+  PORT="$HYPERPANES_CONTROL_PORT"; TOK="$HYPERPANES_CONTROL_TOKEN"   # never echo $TOK, never set -x
   # read: messages after cursor N
   curl -s -H "Authorization: Bearer $TOK" \
     "http://127.0.0.1:$PORT/panes/$HYPERPANES_PANE_ID/messages?after=$N"
@@ -87,8 +90,6 @@ reply's `latestSeq`.
     "http://127.0.0.1:$PORT/panes/<advisor paneId>/messages"
   ```
 
-  If `control.json` has a specific `bindAddress` (not `0.0.0.0`, `::` or absent), use that host
-  instead of `127.0.0.1`.
 - Where a message from your advisor conflicts with the payload, the message wins. Apply it, and
   name it (its `seq` and one line) in your commit message and your final summary, so the spec agent
   can check that it landed.
@@ -97,7 +98,7 @@ reply's `latestSeq`.
 ## Running version vs. the release a fix shipped in
 
 Before relying on a hyperpanes fix (or reporting one as live), check the version actually running:
-the Control API's `GET /health` sent with your bearer token (its `version` field; same `CJ`, `PORT`,
+the Control API's `GET /health` sent with your bearer token (its `version` field; same `PORT` and
 `TOK` as above), or `$HYPERPANES_VERSION` in your pane as a fallback (it is fixed when the pane
 spawns, so the API wins after an upgrade). If it is
 older than the release the fix shipped in, say "fixed in vX, not installed (running vY)" in your
@@ -120,15 +121,17 @@ script there is fine; a clone, a `node_modules` or any build output is not.
 ## Booting a dev/test instance of hyperpanes
 
 If your subtask builds and RUNS a hyperpanes binary (`headless`, `cargo run`, a script or test
-that boots the app), isolate it completely. Your pane inherits `HYPERPANES_CONTROL_FILE`
-pointing at the LIVE control plane, and an un-overridden data dir is the LIVE durable work queue
-(`work.db`) that every goal, including yours, runs on. A half-isolated boot once requeued another
+that boots the app), isolate it completely. Your env carries a token for the LIVE control plane
+(`HYPERPANES_CONTROL_TOKEN`/`PORT`, or `HYPERPANES_CONTROL_FILE` on an older app), and an
+un-overridden data dir is the LIVE durable work queue (`work.db`) that every goal, including
+yours, runs on. A half-isolated boot once requeued another
 goal's in-flight task: stale fencing token, duplicate run. Set **all four** on the command line
 itself, under one scratch dir:
 
 ```sh
 D=$(mktemp -d -p ~/.cache)   # not /tmp: tmpfs
-HYPERPANES_CONTROL_FILE=$D/state/hyperpanes/control.json \
+env -u HYPERPANES_CONTROL_TOKEN -u HYPERPANES_CONTROL_PORT \
+  HYPERPANES_CONTROL_FILE=$D/state/hyperpanes/control.json \
   XDG_STATE_HOME=$D/state XDG_DATA_HOME=$D/data XDG_CONFIG_HOME=$D/config <binary>
 ```
 
