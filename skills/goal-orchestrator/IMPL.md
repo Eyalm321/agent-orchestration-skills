@@ -73,14 +73,15 @@ reply's `latestSeq`.
   the literal values of `$HYPERPANES_PANE_ID` and `$HP_TASK_ID` (`echo` them once), never the
   `$NAME` text. If the hyperpanes tools show up only as
   deferred (tool search), **don't call ToolSearch to load them**. Use the Control API instead.
-- Control API, with Bash (works whether or not the MCP tools are loaded). The runner hands you
-  your own token in `$HYPERPANES_CONTROL_TOKEN` (and `$HYPERPANES_CONTROL_PORT`). It reads your
-  inbox and posts, as you, to your parent and advisor; nothing else. **Never read `control.json`**:
-  its token is the app's full authority, not yours. If `$HYPERPANES_CONTROL_TOKEN` is unset, your
-  app predates per-worker tokens: use the MCP tools above.
+- Control API, with Bash (works whether or not the MCP tools are loaded). `$HYPERPANES_CONTROL_FILE`
+  is the file the runner gives you. It holds your own token, which reads your inbox and posts, as
+  you, to your parent and advisor; nothing else. Read it on every call: the runner replaces the
+  token in it if the app restarts. **Never read any other `control.json`**: the app's own holds its
+  full authority, not yours.
 
   ```sh
-  PORT="$HYPERPANES_CONTROL_PORT"; TOK="$HYPERPANES_CONTROL_TOKEN"   # never echo $TOK, never set -x
+  CJ="$HYPERPANES_CONTROL_FILE"
+  PORT=$(jq -r .port "$CJ"); TOK=$(jq -r .token "$CJ")   # never echo $TOK, never set -x
   # read: messages after cursor N
   curl -s -H "Authorization: Bearer $TOK" \
     "http://127.0.0.1:$PORT/panes/$HYPERPANES_PANE_ID/messages?after=$N"
@@ -98,7 +99,7 @@ reply's `latestSeq`.
 ## Running version vs. the release a fix shipped in
 
 Before relying on a hyperpanes fix (or reporting one as live), check the version actually running:
-the Control API's `GET /health` sent with your bearer token (its `version` field; same `PORT` and
+the Control API's `GET /health` sent with your bearer token (its `version` field; same `CJ`, `PORT`,
 `TOK` as above), or `$HYPERPANES_VERSION` in your pane as a fallback (it is fixed when the pane
 spawns, so the API wins after an upgrade). If it is
 older than the release the fix shipped in, say "fixed in vX, not installed (running vY)" in your
@@ -121,17 +122,15 @@ script there is fine; a clone, a `node_modules` or any build output is not.
 ## Booting a dev/test instance of hyperpanes
 
 If your subtask builds and RUNS a hyperpanes binary (`headless`, `cargo run`, a script or test
-that boots the app), isolate it completely. Your env carries a token for the LIVE control plane
-(`HYPERPANES_CONTROL_TOKEN`/`PORT`, or `HYPERPANES_CONTROL_FILE` on an older app), and an
-un-overridden data dir is the LIVE durable work queue (`work.db`) that every goal, including
-yours, runs on. A half-isolated boot once requeued another
+that boots the app), isolate it completely. Your pane inherits `HYPERPANES_CONTROL_FILE`
+pointing at the LIVE control plane, and an un-overridden data dir is the LIVE durable work queue
+(`work.db`) that every goal, including yours, runs on. A half-isolated boot once requeued another
 goal's in-flight task: stale fencing token, duplicate run. Set **all four** on the command line
 itself, under one scratch dir:
 
 ```sh
 D=$(mktemp -d -p ~/.cache)   # not /tmp: tmpfs
-env -u HYPERPANES_CONTROL_TOKEN -u HYPERPANES_CONTROL_PORT \
-  HYPERPANES_CONTROL_FILE=$D/state/hyperpanes/control.json \
+HYPERPANES_CONTROL_FILE=$D/state/hyperpanes/control.json \
   XDG_STATE_HOME=$D/state XDG_DATA_HOME=$D/data XDG_CONFIG_HOME=$D/config <binary>
 ```
 
